@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: pip install ruff
+
+      - name: Ruff lint check
+        run: ruff check .
+
+      - name: Ruff format check
+        run: ruff format --check .
+
+  test:
+    name: Test (${{ matrix.plugin }}, py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [odoo, ox]
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install plugin (no deps)
+        run: pip install --no-deps -e plugins/${{ matrix.plugin }}
+
+      - name: Install available PyPI dependencies
+        run: |
+          pip install $(python -c "
+          import ast, sys
+          with open('plugins/${{ matrix.plugin }}/setup.py') as f:
+              tree = ast.parse(f.read())
+          for node in ast.walk(tree):
+              if isinstance(node, ast.keyword) and node.arg == 'install_requires':
+                  deps = ast.literal_eval(node.value)
+                  private = ['hitchhiker', 'ox-cloud-sdk']
+                  public = [d for d in deps if not any(d.startswith(p) for p in private)]
+                  print(' '.join(public))
+                  sys.exit(0)
+          ") 2>/dev/null || true
+
+      - name: Install test dependencies
+        run: pip install pytest
+
+      - name: Run tests
+        working-directory: plugins/${{ matrix.plugin }}
+        run: pytest tests/ -v

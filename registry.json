@@ -1,0 +1,16 @@
+{
+  "plugins": [
+    {
+      "name": "odoo",
+      "package": "hitchhiker-plugin-odoo",
+      "description": "Odoo database operations and module management",
+      "install": "git+https://github.com/42nerds/hitchhiker-plugins.git#subdirectory=plugins/odoo"
+    },
+    {
+      "name": "ox",
+      "package": "hitchhiker-plugin-ox",
+      "description": "OXCloud context and user management",
+      "install": "git+https://github.com/42nerds/hitchhiker-plugins.git#subdirectory=plugins/ox"
+    }
+  ]
+}

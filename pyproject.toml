@@ -1,0 +1,38 @@
+[project]
+name = "hitchhiker-plugins"
+version = "0.1.0"
+
+[tool.hitchhiker]
+projects = ["odoo", "ox"]
+version_toml = ["pyproject.toml:project.version"]
+
+[tool.hitchhiker.project.odoo]
+path = "plugins/odoo/"
+version_variables = ["plugins/odoo/setup.py:_version"]
+
+[tool.hitchhiker.project.ox]
+path = "plugins/ox/"
+version_variables = ["plugins/ox/setup.py:_version"]
+
+[tool.ruff]
+target-version = "py38"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+]
+ignore = [
+    "E501",  # line too long (handled by formatter)
+    "B904",  # raise ... from err within except (existing codebase pattern)
+]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

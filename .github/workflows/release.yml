@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install hitchhiker
+        run: pip install "hitchhiker[release] @ git+https://github.com/42nerds/hitchhiker.git"
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Save current tags
+        id: before
+        run: echo "tags=$(git tag -l 'v*' | sort | tr '\n' ',')" >> "$GITHUB_OUTPUT"
+
+      - name: Run hitchhiker release
+        run: hitchhiker release --workdir . version
+
+      - name: Check for new tag
+        id: check
+        run: |
+          NEW_TAGS=$(git tag -l 'v*' | sort | tr '\n' ',')
+          if [ "$NEW_TAGS" = "${{ steps.before.outputs.tags }}" ]; then
+            echo "No new version to release"
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          else
+            NEW_TAG=$(git describe --tags --abbrev=0)
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
+            echo "New tag: $NEW_TAG"
+          fi
+
+      - name: Update registry.json
+        if: steps.check.outputs.released == 'true'
+        run: |
+          python -c "
+          import json, re
+
+          registry = json.load(open('registry.json'))
+          for plugin in registry['plugins']:
+              with open(f'plugins/{plugin[\"name\"]}/setup.py') as f:
+                  match = re.search(r'_version\s*=\s*\"([^\"]+)\"', f.read())
+              if match:
+                  plugin['version'] = match.group(1)
+          with open('registry.json', 'w') as f:
+              json.dump(registry, f, indent=2, ensure_ascii=False)
+              f.write('\n')
+          "
+
+      - name: Amend release commit with registry.json
+        if: steps.check.outputs.released == 'true'
+        run: |
+          git add registry.json
+          git commit --amend --no-edit
+          git tag -f "${{ steps.check.outputs.tag }}" HEAD
+
+      - name: Push release
+        if: steps.check.outputs.released == 'true'
+        run: |
+          git push origin HEAD:main
+          git push origin "${{ steps.check.outputs.tag }}"
+
+      - name: Create GitHub Release
+        if: steps.check.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Extract the latest changelog section for the release body
+          TAG="${{ steps.check.outputs.tag }}"
+          BODY=$(sed -n "/^## ${TAG}$/,/^## v/{ /^## v[0-9]/!p; }" CHANGELOG.md | sed '1d')
+          gh release create "$TAG" --title "$TAG" --notes "$BODY"
